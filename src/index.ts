@@ -13,6 +13,8 @@ export {
   BuildError,
   ValidationError,
   NoCapacityError,
+  TierLimitError,
+  FunctionError,
 } from "./errors.js";
 
 export type {
