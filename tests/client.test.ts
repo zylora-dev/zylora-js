@@ -186,7 +186,7 @@ describe("Zylora client", () => {
     await zy.invoke("fn", {});
 
     const headers = fetchSpy.mock.calls[0]![1]?.headers as Record<string, string>;
-    expect(headers["X-SDK-Version"]).toBe("0.1.0");
+    expect(headers["X-SDK-Version"]).toBe("0.1.1");
     expect(headers["User-Agent"]).toContain("zylora-sdk-ts");
   });
 

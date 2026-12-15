@@ -11,7 +11,7 @@ import type {
   ZyloraOptions,
 } from "./types.js";
 
-const SDK_VERSION = "0.1.0";
+const SDK_VERSION = "0.1.1";
 
 /**
  * Zylora API client. Invocation-only in Phase 1.
