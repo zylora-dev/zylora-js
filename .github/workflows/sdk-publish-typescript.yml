@@ -33,7 +33,12 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Publish to npm (with provenance)
-        run: pnpm publish --access public --no-git-checks --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # Trusted Publishing: npm accepts this job's GitHub OIDC identity, so there is no NPM_TOKEN.
+      # It needs npm >= 11.5.1 (Node 22 ships an older one) and the trusted publisher set up on
+      # npmjs.com (package Settings > Trusted Publisher: zylora-dev / zylora-js /
+      # sdk-publish-typescript.yml / environment npm). Provenance is attached automatically.
+      - name: Use a recent npm
+        run: npm install -g npm@latest && npm --version
+
+      - name: Publish to npm (Trusted Publishing)
+        run: npm publish --access public
