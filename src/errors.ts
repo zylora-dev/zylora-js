@@ -3,6 +3,10 @@ import type { ErrorDetail } from "./types.js";
 /** Base error class for all Zylora SDK errors. */
 export class ZyloraError extends Error {
   readonly requestId: string | undefined;
+  /** Stable error code from the API, such as `tier_limit` or `capacity_unavailable`. */
+  code: string | undefined;
+  /** What to do next, when the API has a suggestion. */
+  hint: string | undefined;
 
   constructor(message: string, requestId?: string) {
     super(message);
@@ -89,16 +93,65 @@ export class NoCapacityError extends ZyloraError {
   }
 }
 
+/** The plan does not include this: GPU, deploy mode, run length (code `tier_limit`). */
+export class TierLimitError extends ZyloraError {
+  constructor(message = "Not included in your plan", requestId?: string) {
+    super(message, requestId);
+    this.name = "TierLimitError";
+  }
+}
+
+/** The function raised an error (`function_error`) or ran out of memory (`oom`). */
+export class FunctionError extends ZyloraError {
+  constructor(message = "Function error", requestId?: string) {
+    super(message, requestId);
+    this.name = "FunctionError";
+  }
+}
+
 /**
  * Map an HTTP status code and optional error body to a typed SDK error.
+ * The API's stable error code wins over the status.
  */
 export function mapError(
   status: number,
   body: ErrorDetail | undefined,
   headers?: Headers,
 ): ZyloraError {
+  const error = mapByStatusOrCode(status, body, headers);
+  error.code = body?.code;
+  error.hint = body?.hint;
+  return error;
+}
+
+function mapByStatusOrCode(
+  status: number,
+  body: ErrorDetail | undefined,
+  headers?: Headers,
+): ZyloraError {
   const message = body?.message;
   const requestId = body?.request_id;
+
+  switch (body?.code) {
+    case "capacity_unavailable":
+      return new NoCapacityError(message, requestId);
+    case "tier_limit":
+      return new TierLimitError(message, requestId);
+    case "bootstrap_failed":
+    case "provider_error":
+      return new ProviderError(message, requestId);
+    case "function_error":
+    case "oom":
+      return new FunctionError(message, requestId);
+    case "timeout":
+      return new TimeoutError(message, requestId);
+    case "build_failed":
+      return new BuildError(message, requestId);
+    case "insufficient_credits":
+      return new InsufficientCreditsError(message, requestId);
+    default:
+      break;
+  }
 
   switch (status) {
     case 401:

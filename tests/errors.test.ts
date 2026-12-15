@@ -81,3 +81,16 @@ describe("mapError", () => {
     expect(err).not.toBeInstanceOf(ProviderError);
   });
 });
+
+describe("error codes", () => {
+  it("maps stable API codes to specific errors and keeps the hint", async () => {
+    const { mapError, TierLimitError, NoCapacityError, FunctionError } = await import("../src/errors.js");
+    const body = (code: string) => ({ code, message: "m", request_id: "r", hint: "do x" });
+    const tier = mapError(403, body("tier_limit"));
+    expect(tier).toBeInstanceOf(TierLimitError);
+    expect(tier.hint).toBe("do x");
+    expect(tier.code).toBe("tier_limit");
+    expect(mapError(503, body("capacity_unavailable"))).toBeInstanceOf(NoCapacityError);
+    expect(mapError(422, body("oom"))).toBeInstanceOf(FunctionError);
+  });
+});

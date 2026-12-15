@@ -47,6 +47,8 @@ export interface ErrorDetail {
   code: string;
   message: string;
   request_id: string;
+  /** What to do next, when there is something useful to say. */
+  hint?: string;
 }
 
 export interface ErrorResponse {
