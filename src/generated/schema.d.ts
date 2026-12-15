@@ -721,8 +721,11 @@ export interface paths {
         put?: never;
         /**
          * Change plan
-         * @description Initiates a plan change. Returns a redirect URL to the payment provider checkout.
-         *     Downgrades take effect at the end of the current billing period.
+         * @description Initiates a plan change. Without a subscription, returns a checkout URL to
+         *     redirect to. With one, the existing subscription is changed and
+         *     `checkout_url` is null: upgrades apply immediately, charging the price
+         *     difference to the saved payment method, and downgrades take effect at the
+         *     end of the current billing period.
          */
         post: operations["changePlan"];
         delete?: never;
@@ -1287,13 +1290,21 @@ export interface components {
             name: string;
             description?: string;
             gpu_type: components["schemas"]["GpuTypeEnum"];
-            /** @default 1 */
+            /**
+             * @description Multi-GPU functions are not available yet; only 1 is accepted.
+             * @default 1
+             */
             gpu_count: number;
             /** @default python312 */
             runtime: components["schemas"]["RuntimeEnum"];
             /** @example main:embed */
             entry_point: string;
-            /** @default 0 */
+            /**
+             * @description Always-on (warm) instances, billed per second at the normal GPU rate.
+             *     Limited by plan: Free 0, Hacker 1, Team 3, Enterprise 10. Requests above
+             *     the caller's plan are rejected with a validation error.
+             * @default 0
+             */
             min_instances: number;
             /** @default 10 */
             max_instances: number;
@@ -1315,6 +1326,10 @@ export interface components {
         UpdateFunctionRequest: {
             description?: string;
             gpu_type?: components["schemas"]["GpuTypeEnum"];
+            /**
+             * @description Always-on (warm) instances, billed per second at the normal GPU rate.
+             *     Limited by plan: Free 0, Hacker 1, Team 3, Enterprise 10.
+             */
             min_instances?: number;
             max_instances?: number;
             concurrency?: number;
@@ -3672,7 +3687,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Plan change redirect URL */
+            /** @description Checkout URL, or the outcome of changing an existing subscription */
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
@@ -3684,7 +3699,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** Format: uri */
-                        checkout_url: string;
+                        checkout_url: string | null;
+                        subscription_id?: string;
+                        target_tier?: components["schemas"]["TierEnum"];
+                        /** @enum {string} */
+                        status: "pending" | "scheduled";
                     };
                 };
             };
