@@ -1,6 +1,7 @@
 // Public API — @zylora/sdk
 
 export { Zylora, AsyncJob } from "./client.js";
+export { Reservations } from "./reservations.js";
 
 export {
   ZyloraError,
@@ -33,6 +34,11 @@ export type {
   InvokeOptions,
   BatchOptions,
   StreamOptions,
+  Reservation,
+  ReservationTerm,
+  CreateReservationOptions,
+  UpdateReservationOptions,
+  CancelledReservation,
 } from "./types.js";
 
 export { GPU_TYPES } from "./types.js";

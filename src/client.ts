@@ -1,5 +1,6 @@
 import { resolveConfig, type ResolvedConfig } from "./config.js";
 import { mapError } from "./errors.js";
+import { Reservations } from "./reservations.js";
 import type {
   AsyncJobResponse,
   AsyncJobResult,
@@ -11,10 +12,10 @@ import type {
   ZyloraOptions,
 } from "./types.js";
 
-const SDK_VERSION = "0.2.1";
+const SDK_VERSION = "0.3.0";
 
 /**
- * Zylora API client. Invocation-only in Phase 1.
+ * Zylora API client: run functions and manage reserved GPUs.
  *
  * @example
  * ```ts
@@ -24,9 +25,15 @@ const SDK_VERSION = "0.2.1";
  */
 export class Zylora {
   private readonly config: ResolvedConfig;
+  /** Reserved GPUs. */
+  readonly reservations: Reservations;
 
   constructor(options?: ZyloraOptions) {
     this.config = resolveConfig(options);
+    this.reservations = new Reservations(async (method, path, body, once) => {
+      const url = `${this.config.baseUrl}${path}`;
+      return this.request(url, body, {}, method, once ? 1 : undefined);
+    });
   }
 
   // ── Invocation methods ───────────────────────────────────────────────────
@@ -153,12 +160,13 @@ export class Zylora {
     body: unknown,
     options?: InvokeOptions,
     method = "POST",
+    attempts = this.config.maxRetries,
   ): Promise<Response> {
     const headers = this.defaultHeaders(options?.headers);
     const timeout = options?.timeout ?? this.config.timeout;
     let lastError: unknown;
 
-    for (let attempt = 0; attempt < this.config.maxRetries; attempt++) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeout);
@@ -173,7 +181,7 @@ export class Zylora {
         clearTimeout(timer);
 
         // Retry on 5xx (server errors) — but not on the last attempt
-        if (response.status >= 500 && attempt < this.config.maxRetries - 1) {
+        if (response.status >= 500 && attempt < attempts - 1) {
           await this.backoff(attempt);
           continue;
         }
@@ -181,7 +189,7 @@ export class Zylora {
         return response;
       } catch (error) {
         lastError = error;
-        if (attempt < this.config.maxRetries - 1) {
+        if (attempt < attempts - 1) {
           await this.backoff(attempt);
           continue;
         }
@@ -198,8 +206,10 @@ export class Zylora {
     url: string,
     body: unknown,
     options?: InvokeOptions,
+    method?: string,
+    attempts?: number,
   ): Promise<unknown> {
-    const response = await this.rawRequest(url, body, options);
+    const response = await this.rawRequest(url, body, options, method, attempts);
 
     if (!response.ok) {
       const error = await this.parseErrorResponse(response);
