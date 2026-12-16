@@ -117,6 +117,10 @@ try {
 | `RateLimitError`         | 429         | Rate limit exceeded             |
 | `NoCapacityError`        | 503         | No GPU capacity available       |
 
+A monthly spend cap that would be exceeded arrives as HTTP 402 with code `spend_cap_reached` (an `InsufficientCreditsError`).
+
+Functions are deployed with the [`zy` CLI](https://github.com/zylora-dev/zylora-cli/releases); this SDK calls them.
+
 ## Runtime compatibility
 
 Works in **Node.js 18+**, **Deno**, **Bun**, and **Cloudflare Workers** — uses the standard `fetch` API.
