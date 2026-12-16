@@ -86,7 +86,7 @@ const result = await job.result();
 |-------------|----------|----------------------------|--------------------------------|
 | `apiKey`    | `string` | `ZYLORA_API_KEY` env       | API key for authentication     |
 | `baseUrl`   | `string` | `https://api.zylora.dev`   | API base URL                   |
-| `timeout`   | `number` | `300000` (5 min)           | Request timeout in ms          |
+| `timeout`   | `number` | `900000` (15 min)          | Request timeout in ms          |
 | `maxRetries`| `number` | `3`                        | Max retry attempts on 5xx      |
 
 ## Error handling
