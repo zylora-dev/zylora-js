@@ -228,3 +228,39 @@ describe("Zylora client", () => {
     }
   });
 });
+
+describe("stream", () => {
+  const sse = (...events: [string, string][]): Response =>
+    new Response(
+      events.map(([name, data]) => `event: ${name}\ndata: ${data}\n\n`).join("") +
+        "data: [DONE]\n\n",
+    );
+  const collect = async (response: Response): Promise<string[]> => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(response);
+    try {
+      const chunks: string[] = [];
+      for await (const chunk of new Zylora({ apiKey: "zy_test_key" }).stream("fn")) {
+        chunks.push(chunk);
+      }
+      return chunks;
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  it("yields the output and skips progress events", async () => {
+    const chunks = await collect(
+      sse(
+        ["started", '{"status":"queued"}'],
+        ["output", '{"status":"completed","output":{"answer":42}}'],
+      ),
+    );
+    expect(chunks).toEqual(['{"answer":42}']);
+  });
+
+  it("throws when the run fails", async () => {
+    await expect(
+      collect(sse(["error", '{"status":"failed","code":"oom","error":"out of memory"}'])),
+    ).rejects.toMatchObject({ code: "oom", message: "out of memory" });
+  });
+});

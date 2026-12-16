@@ -1,5 +1,5 @@
 import { resolveConfig, type ResolvedConfig } from "./config.js";
-import { mapError } from "./errors.js";
+import { mapError, ZyloraError } from "./errors.js";
 import { Reservations } from "./reservations.js";
 import type {
   AsyncJobResponse,
@@ -12,7 +12,7 @@ import type {
   ZyloraOptions,
 } from "./types.js";
 
-const SDK_VERSION = "0.3.0";
+const SDK_VERSION = "0.3.1";
 
 /**
  * Zylora API client: run functions and manage reserved GPUs.
@@ -228,6 +228,7 @@ export class Zylora {
     const decoder = new TextDecoder();
     let buffer = "";
 
+    let event = "";
     try {
       while (true) {
         if (signal?.aborted) {
@@ -244,34 +245,15 @@ export class Zylora {
 
         for (const line of lines) {
           const trimmed = line.trim();
-          if (trimmed === "") continue;
-
-          // Parse SSE event types
-          if (trimmed.startsWith("event: done")) {
-            return;
-          }
-          if (trimmed.startsWith("event: error")) {
-            // Next data line contains the error
-            continue;
-          }
-          if (trimmed.startsWith("data: ")) {
+          if (trimmed === "") {
+            event = "";
+          } else if (trimmed.startsWith("event:")) {
+            event = trimmed.slice(6).trim();
+          } else if (trimmed.startsWith("data: ")) {
             const data = trimmed.slice(6);
-            try {
-              const parsed = JSON.parse(data) as { chunk?: string; error?: { message?: string } };
-              if (parsed.error) {
-                throw new Error(parsed.error.message ?? "Stream error");
-              }
-              if (parsed.chunk !== undefined) {
-                yield parsed.chunk;
-              }
-            } catch (e) {
-              // If it's not JSON, yield raw data
-              if (e instanceof SyntaxError) {
-                yield data;
-              } else {
-                throw e;
-              }
-            }
+            if (data === "[DONE]" || event === "done") return;
+            const chunk = streamChunk(event, data);
+            if (chunk !== undefined) yield chunk;
           }
         }
       }
@@ -341,4 +323,26 @@ export class AsyncJob {
 
     throw new Error(`Job ${this.jobId} timed out after ${timeout}ms`);
   }
+}
+
+/**
+ * The text one event adds to the stream, or `undefined` for progress events. The result arrives
+ * as an `output` event, or as `chunk` events when a function streams tokens. A failed run
+ * arrives as an `error` event and throws.
+ */
+function streamChunk(event: string, payload: string): string | undefined {
+  let data: { chunk?: string; output?: unknown; error?: string; code?: string };
+  try {
+    data = JSON.parse(payload) as typeof data;
+  } catch {
+    return payload;
+  }
+  if (event === "error") {
+    const error = new ZyloraError(data.error ?? "The run failed");
+    error.code = data.code;
+    throw error;
+  }
+  if (data.chunk !== undefined) return data.chunk;
+  if (event !== "output") return undefined;
+  return typeof data.output === "string" ? data.output : JSON.stringify(data.output);
 }

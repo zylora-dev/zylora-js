@@ -1,6 +1,6 @@
 {
   "name": "@zylora/sdk",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Zylora GPU platform TypeScript SDK — invoke serverless GPU functions",
   "type": "module",
   "exports": {
