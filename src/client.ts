@@ -12,7 +12,7 @@ import type {
   ZyloraOptions,
 } from "./types.js";
 
-const SDK_VERSION = "0.3.0";
+const SDK_VERSION = "0.3.1";
 
 /**
  * Zylora API client: run functions and manage reserved GPUs.
