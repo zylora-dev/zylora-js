@@ -1,5 +1,5 @@
 const DEFAULT_BASE_URL = "https://api.zylora.dev";
-const DEFAULT_TIMEOUT = 300_000; // 5 minutes
+const DEFAULT_TIMEOUT = 900_000; // 15 minutes: a cold start can take several
 const DEFAULT_MAX_RETRIES = 3;
 
 export interface ResolvedConfig {

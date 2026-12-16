@@ -50,7 +50,7 @@ describe("resolveConfig", () => {
 
   it("uses default timeout and maxRetries", () => {
     const config = resolveConfig({ apiKey: "zy_test" });
-    expect(config.timeout).toBe(300_000);
+    expect(config.timeout).toBe(900_000);
     expect(config.maxRetries).toBe(3);
   });
 

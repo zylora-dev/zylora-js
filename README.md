@@ -86,7 +86,7 @@ const result = await job.result();
 |-------------|----------|----------------------------|--------------------------------|
 | `apiKey`    | `string` | `ZYLORA_API_KEY` env       | API key for authentication     |
 | `baseUrl`   | `string` | `https://api.zylora.dev`   | API base URL                   |
-| `timeout`   | `number` | `300000` (5 min)           | Request timeout in ms          |
+| `timeout`   | `number` | `900000` (15 min)          | Request timeout in ms          |
 | `maxRetries`| `number` | `3`                        | Max retry attempts on 5xx      |
 
 ## Error handling
@@ -116,6 +116,10 @@ try {
 | `ValidationError`        | 422         | Invalid request body            |
 | `RateLimitError`         | 429         | Rate limit exceeded             |
 | `NoCapacityError`        | 503         | No GPU capacity available       |
+
+A monthly spend cap that would be exceeded arrives as HTTP 402 with code `spend_cap_reached` (an `InsufficientCreditsError`).
+
+Functions are deployed with the [`zy` CLI](https://github.com/zylora-dev/zylora-cli/releases); this SDK calls them.
 
 ## Runtime compatibility
 
