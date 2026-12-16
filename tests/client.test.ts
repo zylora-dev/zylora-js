@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import pkg from "../package.json";
 import { Zylora } from "../src/client.js";
 import { AuthenticationError, FunctionNotFoundError, ZyloraError } from "../src/errors.js";
 
@@ -186,7 +187,7 @@ describe("Zylora client", () => {
     await zy.invoke("fn", {});
 
     const headers = fetchSpy.mock.calls[0]![1]?.headers as Record<string, string>;
-    expect(headers["X-SDK-Version"]).toBe("0.1.1");
+    expect(headers["X-SDK-Version"]).toBe(pkg.version);
     expect(headers["User-Agent"]).toContain("zylora-sdk-ts");
   });
 
