@@ -113,3 +113,40 @@ export interface StreamOptions extends InvokeOptions {
   /** AbortSignal to cancel the stream. */
   signal?: AbortSignal;
 }
+
+// ── Reserved GPUs ────────────────────────────────────────────────────────────
+
+export type ReservationTerm = "day" | "week" | "month";
+
+export interface Reservation {
+  id: string;
+  gpu_type: GpuType;
+  count: number;
+  term: ReservationTerm;
+  status: "active" | "cancelled" | "ended";
+  auto_renew: boolean;
+  function_id: string | null;
+  price_cents_per_period: number;
+  period_start: string;
+  period_end: string;
+  created_at: string;
+}
+
+export interface CreateReservationOptions {
+  gpu_type: GpuType;
+  count: number;
+  term: ReservationTerm;
+  /** Default true. */
+  auto_renew?: boolean;
+}
+
+export interface UpdateReservationOptions {
+  count?: number;
+  auto_renew?: boolean;
+}
+
+export interface CancelledReservation {
+  id: string;
+  status: "cancelled";
+  refund_cents: number;
+}

@@ -128,3 +128,15 @@ Works in **Node.js 18+**, **Deno**, **Bun**, and **Cloudflare Workers** — uses
 ## License
 
 MIT
+
+## Reserved GPUs
+
+Hold GPUs for a day, week or month (Hacker and Team plans, where reservations are enabled).
+
+```ts
+const zy = new Zylora();
+const r = await zy.reservations.create({ gpu_type: "l4", count: 1, term: "day", auto_renew: false }); // charges credits
+await zy.reservations.attach(r.id, "my-function");
+await zy.reservations.list();
+await zy.reservations.cancel(r.id);
+```

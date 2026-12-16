@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 (2026-12-16)
+
+- Reserve GPUs with `zy.reservations`: list, create, update, cancel, attach and detach. Buying calls are never retried.
+
 ## 0.2.1 (2026-12-16)
 
 - The default request timeout and the `job.result()` wait are 15 minutes, so a slow cold start is not cut off.
