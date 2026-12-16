@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-16)
 
-- The default request timeout is 15 minutes, so a slow cold start is not cut off.
+- The default request timeout and the `job.result()` wait are 15 minutes, so a slow cold start is not cut off.
+- The `User-Agent` and `X-SDK-Version` headers report the right version.
 
 ## 0.2.0 (2026-12-16)
 

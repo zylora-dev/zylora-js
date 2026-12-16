@@ -11,7 +11,7 @@ import type {
   ZyloraOptions,
 } from "./types.js";
 
-const SDK_VERSION = "0.1.1";
+const SDK_VERSION = "0.2.1";
 
 /**
  * Zylora API client. Invocation-only in Phase 1.
@@ -307,10 +307,10 @@ export class AsyncJob {
   /**
    * Poll until the job completes and return the result.
    *
-   * @param timeout - Maximum time to wait in milliseconds (default: 300_000)
+   * @param timeout - Maximum time to wait in milliseconds (default: 900_000)
    * @param pollInterval - Interval between polls in milliseconds (default: 1000)
    */
-  async result<T = unknown>(timeout = 300_000, pollInterval = 1_000): Promise<T> {
+  async result<T = unknown>(timeout = 900_000, pollInterval = 1_000): Promise<T> {
     const deadline = Date.now() + timeout;
 
     while (Date.now() < deadline) {
