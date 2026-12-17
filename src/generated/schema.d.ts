@@ -75,7 +75,7 @@ export interface paths {
         };
         /**
          * List available GPU types
-         * @description Returns all GPU types with current pricing and availability.
+         * @description GPU types with the price for your plan and whether one can be started now.
          */
         get: operations["listGpuTypes"];
         put?: never;
@@ -235,7 +235,9 @@ export interface paths {
         /**
          * Invoke function (synchronous)
          * @description Synchronously invokes a GPU function and waits for the result.
-         *     The request body is passed directly to your function's handler.
+         *     The request body is passed directly to your function's handler. In container mode the
+         *     body is POSTed to the deployment's `invoke_path` and the container's JSON answer is
+         *     returned as `output`. `{id}` accepts the function UUID or slug.
          *     Maximum response wait: 5 minutes (matches `timeout_seconds` default).
          */
         post: operations["invokeFunction"];
@@ -318,7 +320,13 @@ export interface paths {
         get: operations["getAsyncJob"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Cancel an async job
+         * @description Cancels an async run that has not got a GPU yet: one waiting in the queue, or waiting for
+         *     capacity. The reserved credit is released in full and nothing is billed. A run that is
+         *     already on a GPU cannot be cancelled and returns `422`, as does one that already finished.
+         */
+        delete: operations["cancelAsyncJob"];
         options?: never;
         head?: never;
         patch?: never;
@@ -357,11 +365,21 @@ export interface paths {
         put?: never;
         /**
          * Deploy function
-         * @description Triggers a new deployment for a function. The engine will:
-         *     1. Build a container image from source
-         *     2. Push it to the container registry
-         *     3. Provision GPU instances
-         *     4. Route traffic once healthy
+         * @description Triggers a new deployment for a function. `{id}` accepts the function UUID or its slug
+         *     (the name used by `zy deploy`); the function is created on first deploy.
+         *
+         *     Deploy modes (`mode`):
+         *     - `function` (default): upload your project as a `tar.gz` in the `bundle` field. No image
+         *       is built; the bundle runs on the shared Zylora runtime image.
+         *     - `container`: run a public image as-is (llama.cpp, vLLM, ...). No upload; set `image`,
+         *       optionally `port`, `command`, `health_path`, `invoke_path`, `model_cache`.
+         *     - `dockerfile`: upload your project with a Dockerfile; it is built and run like a container.
+         *
+         *     `model` (`name` or `name:v2`) puts a pushed model's files in `/models` before the function
+         *     starts. Leaving it out keeps the previous deployment's model; an empty string removes it.
+         *
+         *     Returns the deployment id; poll the deployment or subscribe to webhooks for
+         *     `deployment.active` / `deployment.failed`.
          *
          *     Returns a deployment object. Poll the deployment status or subscribe to webhooks
          *     for `deployment.active` / `deployment.failed` events.
@@ -404,9 +422,29 @@ export interface paths {
         put?: never;
         /**
          * Rollback function
-         * @description Rolls back to the previous active deployment.
+         * @description Makes an earlier deployment active again; the previous one when no target is given.
          */
         post: operations["rollbackFunction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/functions/{id}/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GPU, CPU, memory and disk use of a function's instances
+         * @description Collected every 30 seconds while an instance is up. Kept 7 days, hourly figures 90 days.
+         */
+        get: operations["getFunctionResources"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -530,7 +568,7 @@ export interface paths {
         put?: never;
         /**
          * Register model
-         * @description Creates a new model entry. Use `POST /v1/models/{id}/versions` to upload weights.
+         * @description Creates a new model entry. Use `POST /v1/models/{id}/uploads` to upload files.
          */
         post: operations["createModel"];
         delete?: never;
@@ -553,6 +591,184 @@ export interface paths {
         get: operations["getModel"];
         put?: never;
         post?: never;
+        /**
+         * Delete model
+         * @description Deletes a model and hides its versions. The name becomes available again. Version files are kept in storage.
+         */
+        delete: operations["deleteModel"];
+        options?: never;
+        head?: never;
+        /**
+         * Update model
+         * @description Renames a model or changes its details. Fields left out are unchanged; an empty string clears `description`, `task` or `source`.
+         */
+        patch: operations["updateModel"];
+        trace?: never;
+    };
+    "/v1/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List templates
+         * @description The official templates, with what your plan can deploy.
+         */
+        get: operations["listTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a template
+         * @description A template with its project files, placeholders unfilled.
+         */
+        get: operations["getTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/templates/{id}/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deploy a template
+         * @description Creates a new function from the template and queues its first deployment. It never redeploys over an existing function.
+         */
+        post: operations["deployTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List reservations
+         * @description Your reservations, active ones first.
+         */
+        get: operations["listReservations"];
+        put?: never;
+        /**
+         * Reserve GPUs
+         * @description Holds GPUs for you for a term and charges the first period from your credits. Hacker can reserve one GPU by the day; Team can reserve more, by the week or month. Not available on the Free plan, and not enabled for everyone yet.
+         */
+        post: operations["createReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reservations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel a reservation
+         * @description Releases the GPUs at once. The current day stays billed. Whole unused days of week and month terms are refunded minus a 20% fee; day terms are not refunded.
+         */
+        delete: operations["cancelReservation"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a reservation
+         * @description Change the number of GPUs or turn auto-renew on or off. Adding GPUs charges the rest of the current period; removing GPUs releases them at once (whole unused days of week and month terms are refunded minus a 20% fee).
+         */
+        patch: operations["updateReservation"];
+        trace?: never;
+    };
+    "/v1/reservations/{id}/function": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Attach a function to a reservation
+         * @description The reserved GPUs are kept running for this function and runs on them are not billed again; runs beyond them are billed as usual. The function must use the reserved GPU type, be deployed, and not be attached to another active reservation. Send `null` to detach.
+         */
+        put: operations["bindReservationFunction"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/models/{id}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a new model version
+         * @description Say which files the version has. The response gives a link for each file that is not
+         *     stored yet: one `PUT` for a file up to 100 MiB, one per part above that. Links work for
+         *     24 hours. Then call `complete`.
+         */
+        post: operations["startModelUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/models/{id}/uploads/{upload_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish an upload
+         * @description Checks that every file arrived and creates the version. A model's first version goes live.
+         */
+        post: operations["completeModelUpload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -572,13 +788,7 @@ export interface paths {
          */
         get: operations["listModelVersions"];
         put?: never;
-        /**
-         * Push new model version
-         * @description Registers a new model version and returns a presigned upload URL.
-         *     Upload your model weights directly to the returned URL using HTTP PUT.
-         *     The version becomes available once the upload completes (detected via webhook or polling).
-         */
-        post: operations["uploadModelVersion"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -596,7 +806,8 @@ export interface paths {
         put?: never;
         /**
          * Set model version traffic
-         * @description Sets what percentage of requests use this model version.
+         * @description Gives this version a share of new runs; the other live versions share the rest in the
+         *     proportion they had. Without a body it takes all of them.
          */
         post: operations["promoteModelVersion"];
         delete?: never;
@@ -613,8 +824,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get presigned download URL
-         * @description Returns a time-limited presigned URL to download model weights.
+         * Download a model version
+         * @description Returns a link, valid for 6 hours, to each file of the version.
          */
         get: operations["downloadModelVersion"];
         put?: never;
@@ -638,6 +849,28 @@ export interface paths {
          */
         get: operations["getCreditBalance"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/billing/spend-cap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or remove the monthly spend cap
+         * @description Runs and warm capacity are refused with `spend_cap_reached` once their estimated cost
+         *     would take this month's spend (UTC calendar month) past the cap. Requires a signed-in
+         *     user; API keys are refused.
+         */
+        put: operations["setSpendCap"];
         post?: never;
         delete?: never;
         options?: never;
@@ -819,6 +1052,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/instances/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop an instance
+         * @description The instance takes no new runs and shuts down once the current ones finish. A function with
+         *     `min_instances` or a reservation starts a replacement.
+         */
+        post: operations["stopInstance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dashboard/overview": {
         parameters: {
             query?: never;
@@ -831,6 +1085,26 @@ export interface paths {
          * @description Aggregated snapshot for the dashboard overview page — RPM, latency, GPU util, errors, active instances, MTD spend.
          */
         get: operations["getDashboardOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboard/shell": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * App shell status
+         * @description Credit balance, month spend and running instance count in one small call. The dashboard sidebar and top bar use it instead of three separate requests. Spend and instances may be up to 10 seconds old; the balance is current.
+         */
+        get: operations["getDashboardShell"];
         put?: never;
         post?: never;
         delete?: never;
@@ -867,8 +1141,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * GPU utilization time-series
-         * @description Returns GPU utilization percentage by GPU type over time.
+         * Run success rate over time
+         * @description Percentage of runs that did not fail, by GPU type over time. Despite the path and field name, this is not GPU load.
          */
         get: operations["getGpuUtilization"];
         put?: never;
@@ -1108,6 +1382,61 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        TemplateParam: {
+            name: string;
+            description: string;
+            /** @enum {string} */
+            type: "string" | "int";
+            default: string;
+        };
+        Template: {
+            /** @example vllm */
+            id: string;
+            version: string;
+            title: string;
+            summary: string;
+            /** @example llm */
+            category: string;
+            /** @enum {string} */
+            mode: "function" | "container" | "dockerfile";
+            /** @description Whether this version has been run on a real GPU. */
+            gpu_tested: boolean;
+            /** @description Supported GPU types, the recommended one first. */
+            gpus: string[];
+            /** @description The supported GPU types your plan includes. */
+            allowed_gpus: string[];
+            params: components["schemas"]["TemplateParam"][];
+            /** @description What to send the deployed function, with the default parameters. */
+            example_input?: {
+                [key: string]: unknown;
+            };
+            /** @description Why your plan cannot deploy this template. Absent when it can. */
+            blocked_reason?: string;
+        };
+        TemplateDetail: components["schemas"]["Template"] & {
+            files: {
+                path: string;
+                contents: string;
+            }[];
+        };
+        DeployTemplateRequest: {
+            /** @description Name of the new function (lowercase letters, digits and hyphens). */
+            name: string;
+            /** @description Defaults to the first supported GPU your plan includes. */
+            gpu_type?: string;
+            params?: {
+                [key: string]: string;
+            };
+        };
+        TemplateDeployment: {
+            /** Format: uuid */
+            deployment_id: string;
+            /** Format: uuid */
+            function_id: string;
+            name: string;
+            version: number;
+            status: string;
+        };
         /**
          * @description Account subscription tier
          * @enum {string}
@@ -1234,6 +1563,20 @@ export interface components {
             expires_at?: string | null;
         };
         Function: {
+            /** @description Live instances and the last 24 hours. In the list and on a single function. */
+            activity?: {
+                /** Format: int64 */
+                instances_up: number;
+                /** Format: int64 */
+                in_flight: number;
+                /** Format: int64 */
+                runs_24h: number;
+                /** Format: int64 */
+                errors_24h: number;
+                /** Format: int64 */
+                cost_cents_24h: number;
+                last_deployment_status?: string | null;
+            };
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -1261,7 +1604,11 @@ export interface components {
             min_instances: number;
             /** @default 10 */
             max_instances: number;
-            /** @default 1 */
+            /**
+             * @description Runs one instance takes at once. Applies to container deployments (images and models), up to
+             *     64; function-mode deployments always run one at a time.
+             * @default 1
+             */
             concurrency: number;
             /** @default 300 */
             timeout_seconds: number;
@@ -1282,6 +1629,11 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            model?: components["schemas"]["FunctionModel"];
+            /** @description What to send the function. Present when a single function is fetched and it is deployed. */
+            example_input?: {
+                [key: string]: unknown;
+            };
             /** Format: date-time */
             deleted_at?: string | null;
         };
@@ -1306,7 +1658,11 @@ export interface components {
              * @default 0
              */
             min_instances: number;
-            /** @default 10 */
+            /**
+             * @description At most this many instances of the function run or start at once. When all are busy, a run
+             *     waits up to the plan's queue wait for a free place.
+             * @default 10
+             */
             max_instances: number;
             /** @default 1 */
             concurrency: number;
@@ -1331,7 +1687,15 @@ export interface components {
              *     Limited by plan: Free 0, Hacker 1, Team 3, Enterprise 10.
              */
             min_instances?: number;
+            /**
+             * @description At most this many instances of the function run or start at once. When all are busy, a run
+             *     waits up to the plan's queue wait for a free place.
+             */
             max_instances?: number;
+            /**
+             * @description Runs one instance takes at once. Applies to container deployments (images and models), up to
+             *     64; function-mode deployments always run one at a time.
+             */
             concurrency?: number;
             timeout_seconds?: number;
             schedule?: string | null;
@@ -1379,7 +1743,97 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /** @description Settings for container-mode deployments (mode = container). */
+        ContainerSettings: {
+            /**
+             * @description Public image reference. Allowed registries: Docker Hub, ghcr.io, quay.io, nvcr.io, gcr.io, Artifact Registry (*.pkg.dev), public.ecr.aws.
+             * @example ghcr.io/ggml-org/llama.cpp:server-cuda
+             */
+            image?: string;
+            /**
+             * @description Port the image listens on.
+             * @default 8080
+             */
+            port: number;
+            /** @description Arguments passed to the image entrypoint. */
+            command?: string[];
+            /**
+             * @description Path that answers 200 once the workload is ready.
+             * @default /health
+             */
+            health_path: string;
+            /**
+             * @description Path an invocation body is POSTed to (e.g. /v1/chat/completions).
+             * @default /
+             */
+            invoke_path: string;
+            /**
+             * @description Keep downloaded models and CUDA kernels between cold starts (mounted at /cache; HF_HOME, LLAMA_CACHE and CUDA_CACHE_PATH point there).
+             * @default false
+             */
+            model_cache: boolean;
+        };
+        DeployMultipartRequest: {
+            name?: string;
+            /**
+             * @default function
+             * @enum {string}
+             */
+            mode: "function" | "container" | "dockerfile";
+            /**
+             * @description Function mode, `module:function`.
+             * @example main:handler
+             */
+            entry_point?: string;
+            /** @example t4 */
+            gpu_type?: string;
+            timeout_seconds?: number;
+            min_instances?: number;
+            max_instances?: number;
+            /**
+             * Format: binary
+             * @description Function mode, project as tar.gz.
+             */
+            bundle?: string;
+            /** @description JSON object of environment variables (string values; `ZY_*` keys are reserved). */
+            environment?: string;
+            image?: string;
+            port?: number;
+            /** @description JSON array of strings. */
+            command?: string;
+            health_path?: string;
+            invoke_path?: string;
+            model_cache?: boolean;
+            /** @description Dockerfile mode, path inside the project. */
+            dockerfile?: string;
+            /** @description `name` or `name:v2`; empty removes it. */
+            model?: string;
+        };
         DeployRequest: {
+            gpu_type?: components["schemas"]["GpuTypeEnum"];
+            timeout_seconds?: number;
+            min_instances?: number;
+            max_instances?: number;
+            /** @description A request the function accepts, shown to whoever calls it (at most 4 KB) */
+            example_input?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @default function
+             * @enum {string}
+             */
+            mode: "function" | "container" | "dockerfile";
+            /** @description `name` or `name:v2`; empty removes it */
+            model?: string;
+            environment?: {
+                [key: string]: string;
+            };
+            image?: string;
+            port?: number;
+            command?: string[];
+            health_path?: string;
+            invoke_path?: string;
+            model_cache?: boolean;
             /** @description Commit SHA to deploy */
             git_ref?: string;
             /** @description Branch name */
@@ -1393,13 +1847,12 @@ export interface components {
         BuildLogs: {
             /** Format: uuid */
             deployment_id: string;
-            lines: {
-                /** Format: date-time */
-                timestamp: string;
-                /** @enum {string} */
-                level: "info" | "warn" | "error";
-                message: string;
-            }[];
+            status: components["schemas"]["DeploymentStatusEnum"];
+            /** Format: int64 */
+            build_duration_ms?: number | null;
+            /** @description Build output as text; the failure reason when no output was stored */
+            logs?: string | null;
+            failure_reason?: string | null;
         };
         Invocation: {
             /** Format: uuid */
@@ -1418,6 +1871,17 @@ export interface components {
             gpu_seconds?: number | null;
             cold_start?: boolean;
             cold_start_ms?: number | null;
+            /** @description Cold start, part 1 - until the GPU provider reported the machine running */
+            provision_ms?: number | null;
+            /** @description Cold start, part 2 - from then until the server answered; image download and model loading can fall here */
+            startup_ms?: number | null;
+            /**
+             * @description Place in the GPU queue while `status` is `queued` and the run waits for a GPU
+             *     (1 = next). Paid plans are served before Free. Null when not waiting for a GPU.
+             */
+            queue_position?: number | null;
+            /** @description How long the run waited for a GPU before it started, in milliseconds */
+            queue_time_ms?: number | null;
             /**
              * Format: int64
              * @description Cost in integer cents
@@ -1449,9 +1913,16 @@ export interface components {
             job_id: string;
             status: components["schemas"]["InvocationStatusEnum"];
             /** @description Present only when status is `completed` */
-            result?: {
+            output?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * @description Place in the GPU queue while `status` is `queued` and the run waits for a GPU
+             *     (1 = next). Paid plans are served before Free. Null when not waiting for a GPU.
+             */
+            queue_position?: number | null;
+            /** @description How long the run waited for a GPU before it started, in milliseconds */
+            queue_time_ms?: number | null;
             /** @description Present only when status is `failed` or `timeout` */
             error?: {
                 code?: string;
@@ -1514,6 +1985,14 @@ export interface components {
             }[];
         };
         Model: {
+            /** @description Versions and storage. Only in the list. */
+            usage?: {
+                /** Format: int64 */
+                version_count: number;
+                /** Format: int64 */
+                total_size_bytes: number;
+                live_version?: number | null;
+            };
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -1545,6 +2024,58 @@ export interface components {
             /** Format: uuid */
             org_id?: string;
         };
+        Reservation: {
+            /** Format: uuid */
+            id: string;
+            /** @example l4 */
+            gpu_type: string;
+            count: number;
+            /** @enum {string} */
+            term: "day" | "week" | "month";
+            /** @enum {string} */
+            status: "active" | "cancelled" | "ended";
+            auto_renew: boolean;
+            /**
+             * Format: uuid
+             * @description The function the reserved GPUs run, if one is attached
+             */
+            function_id: string | null;
+            /**
+             * Format: int64
+             * @description Price of one full period for the current GPU count, in cents
+             */
+            price_cents_per_period: number;
+            /** Format: date-time */
+            period_start: string;
+            /** Format: date-time */
+            period_end: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CreateReservationRequest: {
+            /** @example l4 */
+            gpu_type: string;
+            count: number;
+            /** @enum {string} */
+            term: "day" | "week" | "month";
+            /** @default true */
+            auto_renew: boolean;
+        };
+        BindReservationRequest: {
+            /** Format: uuid */
+            function_id: string | null;
+        };
+        UpdateReservationRequest: {
+            count?: number;
+            auto_renew?: boolean;
+        };
+        UpdateModelRequest: {
+            name?: string;
+            description?: string;
+            framework?: components["schemas"]["MlFrameworkEnum"];
+            task?: string;
+            source?: string;
+        };
         ModelVersion: {
             /** Format: uuid */
             id: string;
@@ -1565,26 +2096,68 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
-        CreateModelVersionRequest: {
-            format?: components["schemas"]["ModelFormatEnum"];
+        ModelFile: {
+            /** @description Relative path inside the model, with `/` separators */
+            path: string;
             /** Format: int64 */
             size_bytes: number;
-            /** @description SHA-256 hex digest of the file */
             sha256: string;
+        };
+        StartModelUploadRequest: {
+            files: components["schemas"]["ModelFile"][];
+        };
+        ModelUploadStarted: {
+            /** Format: uuid */
+            upload_id: string;
+            files: {
+                path: string;
+                /** @description Already stored, nothing to send */
+                skip: boolean;
+                /**
+                 * Format: uri
+                 * @description `PUT` the whole file here
+                 */
+                url?: string;
+                multipart?: {
+                    upload_id: string;
+                    /** Format: int64 */
+                    part_size: number;
+                    part_urls: string[];
+                };
+            }[];
+        };
+        CompleteModelUploadRequest: {
+            /** @description The `ETag` of every part of each file sent in parts */
+            multipart?: {
+                path: string;
+                upload_id: string;
+                parts: {
+                    number: number;
+                    etag: string;
+                }[];
+            }[];
             vram_required_mb?: number;
             source_url?: string;
         };
-        ModelVersionUploadResponse: components["schemas"]["ModelVersion"] & {
-            /**
-             * Format: uri
-             * @description Presigned R2 upload URL — PUT your file here
-             */
-            upload_url: string;
-            /**
-             * Format: date-time
-             * @description URL expires after 2 hours
-             */
-            upload_expires_at: string;
+        ModelDownload: {
+            /** Format: uuid */
+            model_id: string;
+            version: number;
+            sha256: string;
+            /** Format: int64 */
+            size_bytes: number;
+            files: (components["schemas"]["ModelFile"] & {
+                /** Format: uri */
+                url: string;
+            })[];
+        };
+        /** @description The model the active deployment uses */
+        FunctionModel: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Pinned version; null follows the traffic split */
+            version?: number | null;
         };
         CreditBalance: {
             /**
@@ -1697,6 +2270,50 @@ export interface components {
              * @description Monthly credits included with this plan
              */
             credits_included_cents?: number;
+            /**
+             * Format: date-time
+             * @description Present while a payment is overdue (`status` is `past_due`): the plan is downgraded to
+             *     Free at this time unless the payment method is fixed.
+             */
+            grace_ends_at?: string | null;
+            limits?: components["schemas"]["PlanLimits"];
+        };
+        /** @description What the caller's plan allows. Enforced by the API. */
+        PlanLimits: {
+            /** @description GPU types the plan may use */
+            gpus: string[];
+            max_timeout_seconds: number;
+            /** Format: int64 */
+            max_concurrent_invocations: number;
+            /** Format: int64 */
+            max_builds_per_day: number;
+            max_warm_instances: number;
+            /**
+             * Format: int64
+             * @description Null means unlimited
+             */
+            max_functions?: number | null;
+            /** @description Container and Dockerfile deploy modes */
+            custom_images: boolean;
+            model_cache: boolean;
+            log_retention_days: number;
+            /** Format: int64 */
+            requests_per_minute: number;
+            /**
+             * Format: int64
+             * @description Runs per UTC day. Null means no daily limit.
+             */
+            daily_runs?: number | null;
+            /**
+             * Format: int64
+             * @description Cold starts per UTC day. Null means no daily limit.
+             */
+            daily_cold_starts?: number | null;
+            /**
+             * Format: int64
+             * @description Billed GPU-seconds per UTC day. Null means no daily limit.
+             */
+            daily_gpu_seconds?: number | null;
         };
         WhoamiResponse: {
             /** Format: email */
@@ -1741,7 +2358,28 @@ export interface components {
              */
             function_id?: string | null;
         };
+        ResourceHistory: {
+            period: string;
+            bucket_seconds: number;
+            samples: number;
+            gpu_mem_peak?: number | null;
+            /** @description Set when a GPU with less memory would fit the peak use. */
+            hint?: string | null;
+            points: {
+                /** Format: date-time */
+                at: string;
+                gpu_util?: number | null;
+                gpu_mem?: number | null;
+                cpu?: number | null;
+                mem?: number | null;
+                disk?: number | null;
+            }[];
+        };
         Instance: {
+            /** @description GPU load in percent, if reported in the last two minutes. */
+            gpu_util?: number;
+            /** @description GPU memory in use, in percent. */
+            gpu_mem?: number;
             /** Format: uuid */
             id: string;
             /** @enum {string} */
@@ -1754,6 +2392,14 @@ export interface components {
             /** @default 1 */
             gpu_count: number;
             status: components["schemas"]["InstanceStatusEnum"];
+            function_name?: string;
+            /** @description Runs it is working on now */
+            in_flight?: number;
+            /**
+             * @description Why it is up
+             * @enum {string}
+             */
+            keep_reason?: "running" | "reserved" | "warm" | "idle" | "stopping";
             region?: string | null;
             /** @description Cost per second in fractional cents */
             cost_per_second_cents?: number | null;
@@ -1844,19 +2490,18 @@ export interface components {
             enabled?: boolean;
         };
         GpuType: {
-            id: components["schemas"]["GpuTypeEnum"];
-            /** @example NVIDIA H100 SXM5 80GB */
-            display_name: string;
-            /** @example 80 */
-            vram_gb: number;
+            gpu_type: components["schemas"]["GpuTypeEnum"];
+            /**
+             * Format: int64
+             * @description Price of one GPU for an hour on your plan, in cents
+             */
+            hourly_rate_cents: number;
             /**
              * @description Price per GPU-second in fractional cents (string to avoid float precision)
-             * @example 0.0010
+             * @example 0.0222
              */
-            price_per_second_cents: string;
+            per_second_rate: string;
             available: boolean;
-            /** @description Available regions */
-            regions?: string[];
         };
         LivenessResponse: {
             /** @enum {string} */
@@ -1878,6 +2523,26 @@ export interface components {
             };
             /** Format: date-time */
             timestamp: string;
+        };
+        SpendCap: {
+            /**
+             * Format: int64
+             * @description Monthly spend cap in cents, or null for no cap
+             */
+            monthly_cap_cents: number | null;
+        };
+        DashboardShell: {
+            /** Format: int64 */
+            balance_cents: number;
+            /**
+             * Format: int64
+             * @description Monthly spend cap, or null when none is set
+             */
+            monthly_cap_cents?: number | null;
+            /** Format: int64 */
+            mtd_spend_cents: number;
+            /** Format: int64 */
+            active_instances: number;
         };
         DashboardOverview: {
             /** @description Current requests per minute across all functions */
@@ -2044,10 +2709,20 @@ export interface components {
         ErrorResponse: {
             error: {
                 /**
-                 * @description Machine-readable error code
-                 * @example function_not_found
+                 * @description Machine-readable error code. Stable codes for run and deploy failures:
+                 *     `capacity_unavailable` (no GPU free or Free paused; retry), `tier_limit` (plan does not
+                 *     include this; upgrade), `bootstrap_failed` (code or image failed to start), `function_error`
+                 *     (your code raised), `oom` (out of memory), `timeout`, `build_failed`, `insufficient_credits`,
+                 *     `spend_cap_reached` (the account's own monthly cap), `rate_limited`, `validation_error`, `not_found`, `unauthorized`, `forbidden`, `conflict`,
+                 *     `payment_unavailable` (checkout could not be started; retry), `provider_error` and `internal_error`.
+                 * @example tier_limit
                  */
                 code: string;
+                /**
+                 * @description What to do next, when there is something useful to say
+                 * @example See your plan limits in the dashboard (Billing > Plan) or upgrade.
+                 */
+                hint?: string;
                 /**
                  * @description Human-readable error description
                  * @example Function 'embed-text' does not exist.
@@ -2402,23 +3077,19 @@ export interface operations {
                 };
                 content: {
                     /**
-                     * @example {
-                     *       "data": [
-                     *         {
-                     *           "id": "h100",
-                     *           "display_name": "NVIDIA H100 SXM5 80GB",
-                     *           "vram_gb": 80,
-                     *           "price_per_second_cents": "0.0010",
-                     *           "available": true
-                     *         }
-                     *       ]
-                     *     }
+                     * @example [
+                     *       {
+                     *         "gpu_type": "l4",
+                     *         "hourly_rate_cents": 80,
+                     *         "per_second_rate": "0.0222",
+                     *         "available": true
+                     *       }
+                     *     ]
                      */
-                    "application/json": {
-                        data: components["schemas"]["GpuType"][];
-                    };
+                    "application/json": components["schemas"]["GpuType"][];
                 };
             };
+            401: components["responses"]["Unauthorized"];
         };
     };
     getAuthenticatedUser: {
@@ -2902,6 +3573,34 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    cancelAsyncJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID v7 resource identifier */
+                id: components["parameters"]["ResourceId"];
+                /** @description Job ID returned from the async invoke endpoint */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled (`status` is `cancelled`, `cost_cents` is 0) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsyncJobResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     invokeMap: {
         parameters: {
             query?: never;
@@ -2961,6 +3660,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
+                "multipart/form-data": components["schemas"]["DeployMultipartRequest"];
                 /**
                  * @example {
                  *       "git_ref": "abc1234",
@@ -3042,9 +3742,11 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description Target deployment ID to roll back to (defaults to previous active)
+                     * @description Deployment to return to (defaults to the previous one)
                      */
                     deployment_id?: string;
+                    /** @description Or name it by its version number */
+                    target_version?: number;
                 };
             };
         };
@@ -3059,13 +3761,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Deployment"];
+                    "application/json": {
+                        /** Format: uuid */
+                        deployment_id: string;
+                        /** Format: uuid */
+                        rolled_back_to: string;
+                        version: number;
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getFunctionResources: {
+        parameters: {
+            query?: {
+                period?: "1h" | "24h" | "7d" | "30d" | "90d";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Points over the period, oldest first. Figures are percentages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceHistory"];
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     getFunctionMetrics: {
@@ -3343,6 +4076,451 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    deleteModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID v7 resource identifier */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Model deleted */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID v7 resource identifier */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateModelRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated model */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Model"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description Another model already uses that name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Templates */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Template"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Template */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No such template */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deployTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeployTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Deployment queued */
+            202: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDeployment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The plan does not include this template, GPU or another function */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such template */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A function with that name already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listReservations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reservations */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Reservation"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReservationRequest"];
+            };
+        };
+        responses: {
+            /** @description Reservation created */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reservation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not enough credits */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Reservations are not available yet, or the plan does not allow them */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description Not enough reservable GPUs right now */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancelReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID v7 resource identifier */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reservation cancelled */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "cancelled";
+                        /**
+                         * Format: int64
+                         * @description Credits returned, in cents
+                         */
+                        refund_cents: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID v7 resource identifier */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateReservationRequest"];
+            };
+        };
+        responses: {
+            /** @description Reservation updated */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reservation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    bindReservationFunction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID v7 resource identifier */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindReservationRequest"];
+            };
+        };
+        responses: {
+            /** @description Reservation with its function */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
+                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
+                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reservation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    startModelUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID v7 resource identifier */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartModelUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Where to send the files */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelUploadStarted"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["BadRequest"];
+        };
+    };
+    completeModelUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID v7 resource identifier */
+                id: components["parameters"]["ResourceId"];
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteModelUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The new version */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelVersion"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["BadRequest"];
+        };
+    };
     listModelVersions: {
         parameters: {
             query?: {
@@ -3377,48 +4555,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    uploadModelVersion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description UUID v7 resource identifier */
-                id: components["parameters"]["ResourceId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                /**
-                 * @example {
-                 *       "format": "safetensors",
-                 *       "size_bytes": 16000000000,
-                 *       "sha256": "a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4",
-                 *       "vram_required_mb": 16000
-                 *     }
-                 */
-                "application/json": components["schemas"]["CreateModelVersionRequest"];
-            };
-        };
-        responses: {
-            /** @description Version created with presigned upload URL */
-            201: {
-                headers: {
-                    "X-Request-Id": components["headers"]["X-Request-Id"];
-                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
-                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
-                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelVersionUploadResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            402: components["responses"]["PaymentRequired"];
-        };
-    };
     promoteModelVersion: {
         parameters: {
             query?: never;
@@ -3431,10 +4567,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
-                    traffic_percentage: number;
+                    /** @default 100 */
+                    traffic_percentage?: number;
                 };
             };
         };
@@ -3449,7 +4586,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ModelVersion"];
+                    "application/json": {
+                        /** Format: uuid */
+                        model_id: string;
+                        promoted_version: number;
+                        traffic_percentage: number;
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -3470,25 +4612,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Presigned download URL (valid for 1 hour) */
+            /** @description Files and their download links */
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
-                    "X-RateLimit-Limit": components["headers"]["X-RateLimit-Limit"];
-                    "X-RateLimit-Remaining": components["headers"]["X-RateLimit-Remaining"];
-                    "X-RateLimit-Reset": components["headers"]["X-RateLimit-Reset"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /**
-                         * Format: uri
-                         * @description Presigned URL — PUT your file here
-                         */
-                        url: string;
-                        /** Format: date-time */
-                        expires_at: string;
-                    };
+                    "application/json": components["schemas"]["ModelDownload"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -3518,6 +4649,45 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    setSpendCap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendCap"];
+            };
+        };
+        responses: {
+            /** @description The cap now in force */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendCap"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Called with an API key */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Below 100 cents or above the maximum */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     topupCredits: {
@@ -3863,6 +5033,36 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    stopInstance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID v7 resource identifier */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopping */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        stopping: boolean;
+                        in_flight: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getDashboardOverview: {
         parameters: {
             query?: never;
@@ -3880,6 +5080,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardOverview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getDashboardShell: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shell status */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardShell"];
                 };
             };
             401: components["responses"]["Unauthorized"];
