@@ -140,3 +140,14 @@ await zy.reservations.attach(r.id, "my-function");
 await zy.reservations.list();
 await zy.reservations.cancel(r.id);
 ```
+
+## Published APIs
+
+Call an API that another user published. The call is paid from your credits.
+
+```ts
+const job = await zy.listings.call("creator/name", { url: "https://example.com/a.wav" });
+console.log(job.status, job.output);
+```
+
+Publishing is opening in stages; see https://zylora.dev/publish/.

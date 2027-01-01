@@ -2,6 +2,7 @@
 
 export { Zylora, AsyncJob } from "./client.js";
 export { Reservations } from "./reservations.js";
+export { Listings, type CallAccepted, type CallJob, type CallOptions } from "./listings.js";
 
 export {
   ZyloraError,
