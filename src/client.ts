@@ -1,5 +1,6 @@
 import { resolveConfig, type ResolvedConfig } from "./config.js";
 import { mapError, ZyloraError } from "./errors.js";
+import { Listings } from "./listings.js";
 import { Reservations } from "./reservations.js";
 import type {
   AsyncJobResponse,
@@ -12,7 +13,7 @@ import type {
   ZyloraOptions,
 } from "./types.js";
 
-const SDK_VERSION = "0.3.1";
+const SDK_VERSION = "0.4.0";
 
 /**
  * Zylora API client: run functions and manage reserved GPUs.
@@ -27,9 +28,15 @@ export class Zylora {
   private readonly config: ResolvedConfig;
   /** Reserved GPUs. */
   readonly reservations: Reservations;
+  /** APIs that others published. */
+  readonly listings: Listings;
 
   constructor(options?: ZyloraOptions) {
     this.config = resolveConfig(options);
+    this.listings = new Listings(async (method, path, body, headers, once) => {
+      const url = `${this.config.baseUrl}${path}`;
+      return this.request(url, body, headers ? { headers } : {}, method, once ? 1 : undefined);
+    });
     this.reservations = new Reservations(async (method, path, body, once) => {
       const url = `${this.config.baseUrl}${path}`;
       return this.request(url, body, {}, method, once ? 1 : undefined);
